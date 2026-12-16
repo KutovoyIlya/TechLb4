@@ -1,0 +1,28 @@
+{
+  "dkjhfsldf": {
+    "name": "dkjhfsldf",
+    "role": "Следопыт",
+    "focus": {
+      "name": "Кристалл ветра",
+      "base": 12,
+      "runes": []
+    },
+    "ward": {
+      "name": "Плащ тумана",
+      "base": 3,
+      "runes": []
+    },
+    "level": 1,
+    "xp": 50,
+    "gold": 26,
+    "bag": [
+      {
+        "name": "Свет маяка",
+        "bonus": 2
+      }
+    ],
+    "achievements": [
+      "Первая победа"
+    ]
+  }
+}
