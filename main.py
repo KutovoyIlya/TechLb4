@@ -38,7 +38,8 @@ def main():
         print(f'\n{hero} | Рун в сумке: {len(hero.bag)}')
         print('Достижения:', ', '.join(hero.achievements) or 'пока нет')
         choice = choose(['Экспедиция', 'Применить руну', 'Тренировка за 40 монет',
-                         'Журнал текущего сеанса', 'Выход'])
+                         'Журнал текущего сеанса', 'Выход', 'Сменить снаряжение',
+                         'Купить', 'Продать'])
         if choice == 0:
             place = choose(game.places)
             tactic = choose(game.tactics)
@@ -65,8 +66,28 @@ def main():
                 game.train()
         elif choice == 3:
             print(*game.journal.entries or ['Экспедиций пока нет.'], sep='\n')
-        else:
+        elif choice == 4:
             return
+        elif choice == 6:
+            goods = game.goods()
+            index = choose([f'{item} за {item.price} монет' for item in goods] + ['Назад'])
+            if index < len(goods):
+                if hero.gold < goods[index].price:
+                    print('Недостаточно монет')
+                else:
+                    print('Куплено:', game.buy(index))
+        else:
+            if not hero.inventory:
+                print('В рюкзаке нет свободных предметов.')
+                continue
+            labels = [str(item) if choice == 5 else f'{item} за {game.sell_price(item)} монет'
+                      for item in hero.inventory]
+            index = choose(labels + ['Назад'])
+            if index < len(labels):
+                if choice == 5:
+                    game.change_equipment(index)
+                else:
+                    print('Получено монет:', game.sell(index))
 
 
 if __name__ == '__main__':

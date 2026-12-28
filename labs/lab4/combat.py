@@ -1,13 +1,21 @@
 from dataclasses import dataclass
 from enum import Enum
 
-from .items import Dice
+from typing import Protocol
+
+from .dice import Dice
 
 
 class Action(Enum):
     NORMAL = ('обычный ход', 1, 1)
     POWER = ('натиск', 1.5, 1.5)
     GUARD = ('оборона', 0.5, 0.3)
+
+
+class Tactic(Protocol):
+    title: str
+
+    def choose(self, hp: int, maximum: int) -> Action: ...
 
 
 class Balanced:
@@ -88,3 +96,31 @@ def defense(hero):
     barrier = Barrier(30) if hero.role == 'Маг' else None
     armor = Armor(hero.ward.power, barrier)
     return Evasion(armor) if hero.role == 'Следопыт' else armor
+
+
+@dataclass(frozen=True)
+class Round:
+    turn: int
+    action: str
+    hero_hp: int
+    enemy_hp: int
+    notes: tuple[str, ...]
+
+
+def fight(hero, enemy, tactic: Tactic) -> tuple[bool, list[Round]]:
+    hp, remaining = hero.health, enemy.health
+    protection = defense(hero)
+    rounds = []
+    turn = 0
+    while hp and remaining:
+        turn += 1
+        action, outgoing, incoming = tactic.choose(hp, hero.health).value
+        hit = max(1, int(hero.attack(turn) * outgoing))
+        remaining = max(0, remaining - hit)
+        notes = []
+        if remaining:
+            damage = Damage(int(enemy.attack(turn) * incoming), notes)
+            protection.handle(damage)
+            hp = max(0, hp - damage.amount)
+        rounds.append(Round(turn, action, hp, remaining, tuple(notes)))
+    return hp > 0, rounds

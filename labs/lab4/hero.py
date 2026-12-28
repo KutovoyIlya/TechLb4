@@ -1,6 +1,6 @@
 from dataclasses import dataclass, field
 
-from .items import Focus, Ward, KitFactory, Rune
+from .items import Focus, Ward, KitFactory, Rune, Item
 
 
 @dataclass
@@ -15,6 +15,20 @@ class Hero:
     bag: list[Rune] = field(default_factory=list)
     achievements: list[str] = field(default_factory=list)
 
+    inventory: list[Item] = field(default_factory=list)
+
+    def attack(self, turn: int) -> int:
+        return self.focus.damage() + 2 * self.level
+
+    def equip(self, index: int) -> None:
+        item = self.inventory[index]
+        if isinstance(item, Focus):
+            self.inventory[index], self.focus = self.focus, item
+        elif isinstance(item, Ward):
+            self.inventory[index], self.ward = self.ward, item
+        else:
+            raise ValueError('Этот предмет нельзя экипировать')
+
     @property
     def health(self):
         return 80 + 10 * self.level
@@ -28,6 +42,8 @@ class Hero:
             self.level += 1
 
     def apply_rune(self, index: int, target: Focus | Ward):
+        if target is not self.focus and target is not self.ward:
+            raise ValueError('Выберите снаряжение героя')
         target.runes.append(self.bag.pop(index))
 
     def train(self):

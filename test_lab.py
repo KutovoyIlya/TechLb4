@@ -90,3 +90,51 @@ class LabTests(TestCase):
         loaded = GameFacade(self.path)
         loaded.load('Илья')
         self.assertEqual(g.hero, loaded.hero)
+
+    def test_inventory_roundtrip(self):
+        from labs.lab4.items import WindCrystal
+
+        game = self.game
+        game.start('Лучник', 1)
+        game.hero.gold = 100
+        bought = game.buy(1)
+        game.change_equipment(0)
+        loaded = GameFacade(self.path)
+        loaded.load('Лучник')
+        self.assertEqual(loaded.hero.focus, bought)
+        self.assertIsInstance(loaded.hero.inventory[0], WindCrystal)
+        loaded.change_equipment(0)
+        self.assertEqual(loaded.sell(0), bought.price // 2)
+        game = GameFacade(self.path)
+        game.load('Лучник')
+        self.assertIsInstance(game.hero.focus, WindCrystal)
+        self.assertEqual(game.hero.inventory, [])
+        self.assertEqual(game.hero.gold, 55)
+
+    def test_legacy_save(self):
+        import json
+        from labs.lab4.items import MoonSphere
+
+        self.game.start('Мира', 2)
+        data = json.loads(self.path.read_text(encoding='utf-8'))
+        hero = data['Мира']
+        del hero['inventory'], hero['focus']['kind'], hero['ward']['kind']
+        self.path.write_text(json.dumps(data), encoding='utf-8')
+        game = GameFacade(self.path)
+        game.load('Мира')
+        self.assertIsInstance(game.hero.focus, MoonSphere)
+        self.assertEqual(game.hero.inventory, [])
+
+    def test_names_cache(self):
+        repo = GameFacade(self.path).repo
+        with patch.object(repo.source, 'names', wraps=repo.source.names) as read:
+            repo.names().clear()
+            self.assertEqual(repo.names(), ['Илья'])
+            read.assert_called_once()
+
+    def test_journal_and_replay(self):
+        game = self.game
+        first = game.expedition(2, 2, 42)
+        game.start('Мира', 0)
+        self.assertFalse(game.journal.entries)
+        self.assertEqual(first, game.expedition(2, 2, 42))

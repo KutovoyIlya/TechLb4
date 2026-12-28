@@ -3,7 +3,7 @@ from dataclasses import dataclass
 
 from .hero import Hero
 from .items import Dice, Rune, Focus, Catalog
-from .combat import Balanced, Damage, defense
+from .combat import Balanced, Round, fight
 from typing import Protocol
 
 
@@ -70,6 +70,15 @@ class Armored(EnemyDecorator):
         self.name += ' [панцирь]'
 
 
+class Legendary(EnemyDecorator):
+    def __init__(self, inner):
+        super().__init__(inner)
+        self.name += ' [легендарный]'
+
+    def attack(self, turn):
+        return self.inner.attack(turn) + 3
+
+
 class Windfury(EnemyDecorator):
     def __init__(self, inner):
         super().__init__(inner)
@@ -82,16 +91,26 @@ class Windfury(EnemyDecorator):
 @dataclass
 class Report:
     victory: bool
-    lines: list[str]
+    rounds: list[Round]
+    enemy: str
+    result: list[str]
     place: str
     tactic: str
     seed: int
     final: bool
     rare: bool
 
+    @property
+    def lines(self) -> list[str]:
+        from .console_view import report_lines
+        return report_lines(self)
+
 
 class Location(ABC):
     final = False
+
+    def __init__(self, catalog=None):
+        self.catalog = catalog or Catalog()
 
     @abstractmethod
     def create_enemy(self) -> Enemy:
@@ -105,45 +124,42 @@ class Location(ABC):
             enemy = Armored(enemy)
         if dice.roll(1, 5) == 1:
             enemy = Windfury(enemy)
-        hp, remaining = hero.health, enemy.health
-        protection = defense(hero)
-        lines = [f'{self.title} · сид {seed} · {tactic.title} · {enemy.name} ({remaining} ОЗ)']
-        turn = 0
-        while hp and remaining:
-            turn += 1
-            action, outgoing, incoming = tactic.choose(hp, hero.health).value
-            hit = int((hero.focus.power + 2 * hero.level + dice.roll(0, 4)) * outgoing)
-            remaining = max(0, remaining - hit)
-            notes = []
-            if remaining:
-                damage = Damage(int(enemy.attack(turn) * incoming), notes)
-                protection.handle(damage)
-                hp = max(0, hp - damage.amount)
-            lines.append(f'{turn}. {action} | {hero.name}: {hp} | враг: {remaining} | '
-                         + ', '.join(notes))
+        if dice.roll(1, 5) == 1:
+            enemy = Legendary(enemy)
+        victory, rounds = fight(hero, enemy, tactic)
+        lines = []
         rare = False
-        if hp:
+        if victory:
             gold = dice.roll(15, 25) * self.rank
             rare = dice.roll(1, 4) == 1
             rune = Rune('Звезда' if rare else 'Свет маяка', self.rank + 1 + int(rare))
             hero.reward(50 * self.rank, gold, rune)
             lines.append(f'Победа! +{50*self.rank} опыта, +{gold} монет, {rune.name} +{rune.bonus}')
+            if dice.roll(1, 2) == 1:
+                loot = self.catalog.create(self.loot_key)
+                if rare:
+                    loot.runes.append(Rune('Прилив', self.rank))
+                hero.inventory.append(loot)
+                lines.append(f'Добыча: {loot}')
         else:
             lost = min(10, hero.gold)
             hero.gold -= lost
             lines.append(f'Поражение. Потеряно монет: {lost}.')
-        return Report(hp > 0, lines, self.title, tactic.title, seed, self.final, rare)
+        return Report(victory, rounds, f'{enemy.name} ({enemy.health} ОЗ)', lines,
+                      self.title, tactic.title, seed, self.final, rare)
 
 
 class Manor(Location):
+    loot_key = 'moon'
     title = 'Проклятый особняк'
     rank = 2
 
     def create_enemy(self):
-        return HauntedFocus(Catalog().create('wind'))
+        return HauntedFocus(self.catalog.create_as(('wind', 'moon', 'sun')[Dice().roll(0, 2)], Focus))
 
 
 class Forest(Location):
+    loot_key = 'shell'
     title = 'Сумеречный лес'
     rank = 1
 
@@ -152,6 +168,7 @@ class Forest(Location):
 
 
 class Bay(Location):
+    loot_key = 'tide'
     title = 'Затонувшая бухта'
     rank = 2
 
@@ -160,6 +177,7 @@ class Bay(Location):
 
 
 class Lighthouse(Location):
+    loot_key = 'beacon'
     final = True
     title = 'Погасший маяк'
     rank = 3
@@ -168,4 +186,8 @@ class Lighthouse(Location):
         return Dragon()
 
 
-LOCATIONS = (Forest(), Bay(), Manor(), Lighthouse())
+def create_locations(catalog):
+    return Forest(catalog), Bay(catalog), Manor(catalog), Lighthouse(catalog)
+
+
+LOCATIONS = create_locations(Catalog())

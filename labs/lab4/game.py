@@ -1,10 +1,11 @@
-from secrets import randbelow
+from .dice import Dice
+from .merchant import Merchant
 
 from .combat import TACTICS
 from .hero import HeroBuilder
 from .items import Catalog, KITS
 from .storage import CachedRepository, FileRepository
-from .world import LOCATIONS
+from .world import LOCATIONS, create_locations
 
 
 class Publisher:
@@ -56,6 +57,9 @@ class GameFacade:
     tactics = [t.title for t in TACTICS]
 
     def __init__(self, path):
+        self.catalog = Catalog()
+        self.locations = create_locations(self.catalog)
+        self.merchant = Merchant(self.catalog)
         self.repo = CachedRepository(FileRepository(path))
         self.events = Publisher()
         self.journal = Journal()
@@ -69,20 +73,23 @@ class GameFacade:
     def start(self, name, role):
         if name.strip() in self.names():
             raise ValueError('Имя уже занято')
-        kit = KITS[role](Catalog())
-        self.hero = HeroBuilder().named(name).with_kit(kit).build()
-        self.repo.save(self.hero)
+        kit = KITS[role](self.catalog)
+        hero = HeroBuilder().named(name).with_kit(kit).build()
+        self.repo.save(hero)
+        self.journal.entries.clear()
+        self.hero = hero
 
     def load(self, name):
         hero = self.repo.find(name)
         if hero is None:
             raise ValueError('Герой не найден')
+        self.journal.entries.clear()
         self.hero = hero
 
     def expedition(self, place, tactic, seed=None):
         if seed is None:
-            seed = randbelow(1_000_000)
-        report = LOCATIONS[place].explore(self.hero, seed, TACTICS[tactic])
+            seed = Dice().next_seed()
+        report = self.locations[place].explore(self.hero, seed, TACTICS[tactic])
         self.events.publish(self.hero, report)
         self.repo.save(self.hero)
         return report
@@ -94,4 +101,24 @@ class GameFacade:
 
     def equip(self, index, target):
         self.hero.apply_rune(index, (self.hero.focus, self.hero.ward)[target])
+        self.repo.save(self.hero)
+
+    def goods(self):
+        return [self.catalog.create(key) for key in self.merchant.stock]
+
+    def buy(self, index):
+        item = self.merchant.buy(self.hero, self.merchant.stock[index])
+        self.repo.save(self.hero)
+        return item
+
+    def sell_price(self, item):
+        return self.merchant.sell_price(item)
+
+    def sell(self, index):
+        price = self.merchant.sell(self.hero, index)
+        self.repo.save(self.hero)
+        return price
+
+    def change_equipment(self, index):
+        self.hero.equip(index)
         self.repo.save(self.hero)
